@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>C Interpreter - Run C Code in Your Browser</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #1a1a2e;
+            color: #eee;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            padding: 20px;
+        }
+
+        header {
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 5px;
+        }
+
+        .description {
+            color: #888;
+            font-size: 0.9rem;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            flex: 1;
+        }
+
+        .panel {
+            background-color: #16213e;
+            border-radius: 8px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .panel h2 {
+            font-size: 1rem;
+            margin-bottom: 5px;
+            color: #4ecca3;
+        }
+
+        .input-area, .source-area, .output-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #source {
+            flex: 1;
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #333;
+            border-radius: 5px;
+            background-color: #0f3460;
+            color: #fff;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+        }
+
+        #source:focus {
+            border-color: #4ecca3;
+        }
+
+        #stdin {
+            flex: 1;
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #333;
+            border-radius: 5px;
+            background-color: #0f3460;
+            color: #fff;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+        }
+
+        #stdin:focus {
+            border-color: #4ecca3;
+        }
+
+        #output {
+            flex: 1;
+            min-height: 100px;
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #333;
+            border-radius: 5px;
+            background-color: #0f3460;
+            color: #fff;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+            overflow-y: auto;
+        }
+
+        #flags {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #333;
+            border-radius: 5px;
+            background-color: #0f3460;
+            color: #fff;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            margin-bottom: 10px;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: all 0.2s;
+        }
+
+        #compile-btn {
+            background-color: #4ecca3;
+            color: #000;
+        }
+
+        #compile-btn:hover {
+            background-color: #5cdd9e;
+        }
+
+        #compile-btn:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+
+        #run-btn {
+            background-color: #4a90d9;
+            color: #fff;
+        }
+
+        #run-btn:hover {
+            background-color: #6ab0ff;
+        }
+
+        #run-btn:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+
+        #clear-btn {
+            background-color: #e94560;
+            color: #fff;
+        }
+
+        #clear-btn:hover {
+            background-color: #ff6b81;
+        }
+
+        #status {
+            padding: 8px 12px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            margin-top: 10px;
+        }
+
+        #status.running {
+            background-color: #ffc107;
+            color: #000;
+        }
+
+        #status.error {
+            background-color: #e94560;
+            color: #fff;
+        }
+
+        #status.success {
+            background-color: #4ecca3;
+            color: #000;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            flex: 1;
+        }
+
+        .full-width {
+            grid-column: 1 / -1;
+        }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .loading-content {
+            text-align: center;
+            padding: 20px;
+            border-radius: 8px;
+            background-color: #16213e;
+        }
+
+        .spinner {
+            border: 3px solid #333;
+            border-top: 3px solid #4ecca3;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .examples-section {
+            margin-top: 10px;
+        }
+
+        .examples-section h3 {
+            font-size: 0.9rem;
+            color: #888;
+            margin-bottom: 8px;
+        }
+
+        .example-btn {
+            background-color: #333;
+            color: #ccc;
+            font-size: 0.85rem;
+            padding: 5px 10px;
+            margin-right: 8px;
+            margin-bottom: 5px;
+        }
+
+        .example-btn:hover {
+            background-color: #4ecca3;
+            color: #000;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>🚀 C Interpreter in Browser</h1>
+        <p class="description">Compile and run C programs directly in your browser using WebAssembly!</p>
+    </header>
+
+    <div class="container">
+        <!-- Compile flags panel -->
+        <div class="panel">
+            <label for="flags">Compile Flags:</label>
+            <input type="text" id="flags" value="-O2 -Wall -Wextra -std=c17 -DONLINE_JUDGE">
+        </div>
+
+        <div class="main-grid">
+            <!-- Source code input -->
+            <div class="source-area panel">
+                <h2>📝 Source Code</h2>
+                <textarea id="source" placeholder="Enter C code here...">#include <stdio.h>
+
+int main() {
+    int n;
+    printf("Enter a number: ");
+    scanf("%d", &n);
+    printf("You entered: %d\n", n);
+    return 0;
+}</textarea>
+                
+                <div class="examples-section">
+                    <h3>📚 Example Programs:</h3>
+                    <div id="examples">
+                        <button class="example-btn" data-name="Hello World" data-code='#include &lt;stdio.h&gt;
+
+int main() {
+    printf("Hello, World!\n");
+    return 0;
+}'>Hello World</button>
+                        <button class="example-btn" data-name="Fibonacci" data-code='#include &lt;stdio.h&gt;
+
+int main() {
+    int n, a = 0, b = 1, c;
+    printf("Enter n: ");
+    scanf("%d", &n);
+    printf("Fibonacci: ");
+    for (int i = 0; i &lt; n; i++) {
+        printf("%d ", a);
+        c = a + b;
+        a = b;
+        b = c;
+    }
+    printf("\n");
+    return 0;
+}'>Fibonacci</button>
+                        <button class="example-btn" data-name="Prime Check" data-code='#include &lt;stdio.h&gt;
+
+int is_prime(int n) {
+    if (n &lt; 2) return 0;
+    for (int i = 2; i * i &lt;= n; i++) {
+        if (n % i == 0) return 0;
+    }
+    return 1;
+}
+
+int main() {
+    int num;
+    printf("Enter a number: ");
+    scanf("%d", &num);
+    printf("%d is %sprime\n", num, is_prime(num) ? "" : "not ");
+    return 0;
+}'>Prime Check</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Standard input -->
+            <div class="input-area panel">
+                <h2>⌨️ Standard Input</h2>
+                <textarea id="stdin" placeholder="Enter input for the program...">42</textarea>
+            </div>
+
+            <!-- Output area -->
+            <div class="output-area panel full-width">
+                <h2>📊 Output</h2>
+                <textarea id="output" readonly placeholder="Program output will appear here..."></textarea>
+            </div>
+        </div>
+
+        <!-- Control buttons -->
+        <div class="button-row">
+            <button id="compile-btn">🔧 Compile</button>
+            <button id="run-btn">🚀 Run</button>
+            <button id="clear-btn">🗑️ Clear</button>
+        </div>
+
+        <!-- Status indicator -->
+        <div id="status" class="hidden"></div>
+    </div>
+
+    <!-- Loading overlay -->
+    <div id="loading-overlay" class="loading-overlay hidden">
+        <div class="loading-content">
+            <div class="spinner"></div>
+            <p>Loading compiler...</p>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            WASI,
+            File,
+            OpenFile,
+            ConsoleStdout,
+        } from "https://esm.sh/@bjorn3/browser_wasi_shim";
+
+        // browsercc is loaded from CDN - use a base URL for resolving relative imports
+        const DIST_BASE = "https://cdn.jsdelivr.net/npm/browsercc@0.1.1/dist/";
+
+        // Dynamically load browsercc
+        async function loadBrowsercc() {
+            const clangModule = await import(DIST_BASE + "clang.js");
+            const lldModule = await import(DIST_BASE + "lld.js");
+            
+            // Import the compile function from index.js logic
+            // We need to replicate the compile function here
+            const Clang = clangModule.default || clangModule.Clang || clangModule;
+            const LLD = lldModule.default || lldModule.LLD || lldModule;
+            
+            return { Clang, LLD };
+        }
+
+        // DOM elements
+        const sourceEl = document.getElementById('source');
+        const stdinEl = document.getElementById('stdin');
+        const outputEl = document.getElementById('output');
+        const flagsEl = document.getElementById('flags');
+        const compileBtn = document.getElementById('compile-btn');
+        const runBtn = document.getElementById('run-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const statusEl = document.getElementById('status');
+        const loadingEl = document.getElementById('loading-overlay');
+        const examplesEl = document.getElementById('examples');
+
+        // State
+        let compiledModule = null;
+        let fileName = 'main.c';
+        let Clang = null;
+        let LLD = null;
+
+        // UI Helper functions
+        function showStatus(message, type) {
+            statusEl.textContent = message;
+            statusEl.className = type;
+            statusEl.classList.remove('hidden');
+        }
+
+        function hideStatus() {
+            statusEl.classList.add('hidden');
+        }
+
+        function showLoading(show) {
+            loadingEl.classList.toggle('hidden', !show);
+        }
+
+        function appendOutput(text) {
+            outputEl.value += text;
+            outputEl.scrollTop = outputEl.scrollHeight;
+        }
+
+        function clearOutput() {
+            outputEl.value = '';
+        }
+
+        // tarContents generator function
+        function* tarContents(contents) {
+            const data = new Uint8Array(contents);
+            let offset = 0;
+            const textDecoder = new TextDecoder("utf-8");
+            while (offset + 512 <= data.length) {
+                const header = data.slice(offset, offset + 512);
+                const name = textDecoder.decode(header.slice(0, 100)).replace(/\0.*$/, "");
+                if (!name) break;
+                const sizeOctal = textDecoder
+                    .decode(header.slice(124, 136))
+                    .replace(/\0.*$/, "")
+                    .trim();
+                const size = parseInt(sizeOctal, 8) || 0;
+                const contentStart = offset + 512;
+                const contentEnd = contentStart + size;
+                const content = data.slice(contentStart, contentEnd);
+                yield { name, content };
+                const totalSize = 512 + Math.ceil(size / 512) * 512;
+                offset += totalSize;
+            }
+        }
+
+        // setUpSysroot function
+        function setUpSysroot(module, tar, extraFiles) {
+            for (const { name, content } of tarContents(tar)) {
+                if (name.endsWith("/")) continue;
+                const dirName = name.split("/").slice(0, -1).join("/");
+                if (!module.FS.analyzePath(dirName).exists) {
+                    module.FS.mkdirTree(dirName);
+                }
+                module.FS.writeFile(name, content);
+            }
+            if (extraFiles) {
+                for (const [name, content] of Object.entries(extraFiles)) {
+                    const dirName = name.split("/").slice(0, -1).join("/");
+                    module.FS.mkdirTree(dirName);
+                    if (typeof content === "string") {
+                        module.FS.writeFile(name, content);
+                    } else {
+                        module.FS.writeFile(name, new Uint8Array(content));
+                    }
+                }
+            }
+        }
+
+        // getCompilerInvocation function
+        async function getCompilerInvocation(inputName, inputFile, flags) {
+            let stderr = "";
+            const clang = await Clang({
+                thisProgram: "clang",
+                printErr: (data) => {
+                    stderr += data + "\n";
+                },
+            });
+            clang.FS.writeFile(inputName, inputFile);
+            clang.FS.mkdirTree("/lib/wasm32-wasi");
+            clang.FS.mkdirTree("/include/c++/v1");
+            clang.FS.writeFile("/lib/wasm32-wasi/crt1-command.o", new Uint8Array(0));
+            clang.FS.writeFile("/lib/wasm32-wasi/crt1-reactor.o", new Uint8Array(0));
+
+            const ret = clang.callMain([inputName, ...flags, "-###"]);
+            if (ret !== 0) {
+                console.error(stderr);
+                throw new Error(`Clang driver failed with code ${ret}`);
+            }
+
+            const lines = stderr.split("\n");
+            const getArgs = (key) => {
+                const line = lines.find((l) => l.includes(key)) ?? "";
+                const matches = line.match(/"([^"]*)"/g);
+                if (!matches) return { args: [], outputFileName: "" };
+                const args = matches.map((s) => s.slice(1, -1)).slice(1);
+                const oIndex = args.findIndex((arg) => arg === "-o");
+                return { args, outputFileName: args[oIndex + 1] };
+            };
+
+            const cc1line = getArgs("-cc1");
+            const linkerLine = getArgs("wasm-ld");
+            return {
+                compilerArgs: cc1line.args,
+                compilerArtifact: cc1line.outputFileName,
+                linkerArgs: linkerLine.args,
+                linerArtifact: linkerLine.outputFileName,
+            };
+        }
+
+        // compile function
+        async function compile({ source, fileName, flags, extraFiles }) {
+            let stderr = "";
+            const clangPromise = Clang({
+                thisProgram: "clang",
+                printErr: (data) => {
+                    stderr += data + "\n";
+                },
+            });
+            const lldPromise = LLD({
+                thisProgram: "wasm-ld",
+                printErr: (data) => {
+                    stderr += data + "\n";
+                },
+            });
+
+            const sysroot = await (
+                await fetch(DIST_BASE + "sysroot.tar")
+            ).arrayBuffer();
+
+            const invocation = await getCompilerInvocation(fileName, source, flags);
+
+            const clang = await clangPromise;
+            clang.FS.writeFile(fileName, source);
+            setUpSysroot(clang, sysroot, extraFiles);
+
+            let exitCode = clang.callMain(invocation.compilerArgs);
+
+            if (exitCode !== 0) {
+                return { compileOutput: stderr, module: null };
+            }
+
+            const binary = clang.FS.readFile(invocation.compilerArtifact, {
+                encoding: "binary",
+            });
+
+            const lld = await lldPromise;
+            lld.FS.writeFile(invocation.compilerArtifact, binary);
+            setUpSysroot(lld, sysroot, extraFiles);
+
+            exitCode = lld.callMain(invocation.linkerArgs);
+
+            if (exitCode !== 0) {
+                return { compileOutput: stderr, module: null };
+            }
+
+            const output = lld.FS.readFile(invocation.linerArtifact, {
+                encoding: "binary",
+            });
+
+            return {
+                compileOutput: stderr,
+                module: await WebAssembly.compile(output),
+            };
+        }
+
+        // Compile function
+        async function compileCode() {
+            const source = sourceEl.value;
+            const flags = flagsEl.value.split(' ').filter(f => f.length > 0);
+
+            if (!source.trim()) {
+                showStatus('Please enter source code', 'error');
+                return false;
+            }
+
+            showStatus('Compiling...', 'running');
+            showLoading(true);
+            clearOutput();
+
+            try {
+                const { module, compileOutput } = await compile({
+                    source: source,
+                    fileName: fileName,
+                    flags: flags,
+                });
+
+                if (compileOutput) {
+                    appendOutput(`=== Compilation output ===\n${compileOutput}\n\n`);
+                }
+
+                if (module === null) {
+                    showStatus('Compilation failed', 'error');
+                    compiledModule = null;
+                    return false;
+                }
+
+                compiledModule = module;
+                runBtn.disabled = false;
+                showStatus('Compilation successful!', 'success');
+                return true;
+            } catch (error) {
+                appendOutput(`Compilation error: ${error.message}\n`);
+                showStatus('Compilation error', 'error');
+                compiledModule = null;
+                return false;
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // Run function
+        async function runCode() {
+            if (!compiledModule) {
+                showStatus('Please compile first', 'error');
+                return;
+            }
+
+            showStatus('Executing...', 'running');
+
+            try {
+                const stdin = new TextEncoder('utf-8').encode(stdinEl.value + '\n');
+                let output = '';
+                
+                const printer = (data) => {
+                    output += new TextDecoder('utf-8').decode(data);
+                };
+
+                const fds = [
+                    new OpenFile(new File(stdin)),
+                    new ConsoleStdout(printer),
+                    new ConsoleStdout(printer),
+                ];
+
+                const wasi = new WASI([], [], fds);
+                const instance = await WebAssembly.instantiate(compiledModule, {
+                    wasi_snapshot_preview1: wasi.wasiImport,
+                });
+
+                wasi.start(instance);
+
+                appendOutput(output);
+                showStatus('Execution complete', 'success');
+            } catch (error) {
+                appendOutput(`\nExecution error: ${error.message}\n`);
+                showStatus('Execution error', 'error');
+            }
+        }
+
+        // Clear function
+        function clearAll() {
+            clearOutput();
+            compiledModule = null;
+            runBtn.disabled = true;
+            hideStatus();
+        }
+
+        // Event listeners
+        compileBtn.addEventListener('click', async () => {
+            await compileCode();
+        });
+
+        runBtn.addEventListener('click', async () => {
+            await runCode();
+        });
+
+        clearBtn.addEventListener('click', () => {
+            if (confirm('Clear all output and reset compiled module?')) {
+                clearAll();
+            }
+        });
+
+        // Example programs event listeners
+        examplesEl.addEventListener('click', (e) => {
+            if (e.target.classList.contains('example-btn')) {
+                const code = e.target.getAttribute('data-code');
+                sourceEl.value = code;
+                sourceEl.focus();
+            }
+        });
+
+        // Allow Ctrl+Enter to compile
+        sourceEl.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.key === 'Enter') {
+                e.preventDefault();
+                compileCode();
+            }
+        });
+
+        // Allow Ctrl+Return to run
+        stdinEl.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.key === 'Enter') {
+                e.preventDefault();
+                runCode();
+            }
+        });
+
+        // Initialize
+        runBtn.disabled = true;
+        compileBtn.disabled = false;
+
+        // Load browsercc
+        loadBrowsercc()
+            .then(({ Clang: ClangModule, LLD: LLDModule }) => {
+                Clang = ClangModule;
+                LLD = LLDModule;
+                console.log('C Interpreter loaded! Ready to compile and run C programs.');
+            })
+            .catch(err => {
+                console.error('Failed to load browsercc:', err);
+                showStatus('Failed to load compiler. Please refresh.', 'error');
+            });
+    </script>
+</body>
+</html>
